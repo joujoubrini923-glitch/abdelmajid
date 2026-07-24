@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Group Roster — abdelmajid CP</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="animate-fade-up">
+<nav class="site-nav" id="site-nav"></nav>
+
+<header class="page-header">
+  <div class="wrap">
+    <span class="breadcrumb"><a href="index.html">home</a> / <a href="groups.html">groups</a> / <span id="crumb-group">…</span></span>
+    <h1 id="group-title" class="text-gradient">Loading…</h1>
+    <p id="group-desc" style="max-width:60ch; font-size:16px;"></p>
+    <div class="stat-row" id="group-stats"></div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="section-head">
+      <span style="font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--gold); text-transform:uppercase; font-weight:700;">// roster</span>
+      <h2>Members &amp; Mastery</h2>
+    </div>
+    <div class="grid grid-3" id="roster"></div>
+  </div>
+</section>
+
+<section style="border-top:1px solid rgba(255,255,255,0.05); background:rgba(0,0,0,0.2);">
+  <div class="wrap">
+    <div class="section-head">
+      <span style="font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--gold); text-transform:uppercase; font-weight:700;">// curriculum targets</span>
+      <h2>Problems for this group</h2>
+    </div>
+    <div class="table-wrap" id="group-problems"></div>
+  </div>
+</section>
+
+<footer id="site-footer"></footer>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function() {
+  renderNav('groups.html');
+  renderFooter();
+  const { data } = await loadAppData();
+  const probCode = data.settings?.problemCode || '';
+  const params = new URLSearchParams(location.search);
+  const groupId = params.get('id');
+  const group = data.groups.find(g => g.id === groupId);
+
+  if (!group) {
+    document.getElementById('group-title').textContent = 'Group not found';
+    document.getElementById('group-desc').textContent = 'This group may have been removed.';
+  } else {
+    document.title = group.name + ' — abdelmajid CP';
+    document.getElementById('crumb-group').textContent = group.name.toLowerCase();
+    document.getElementById('group-title').textContent = group.name;
+    document.getElementById('group-desc').textContent = group.description;
+
+    const members = data.students.filter(s => s.groupId === group.id).sort((a,b) => b.score - a.score);
+    const avg = members.length ? Math.round(members.reduce((a,s)=>a+s.score,0)/members.length) : 0;
+    const solved = members.reduce((a,s)=>a+(s.solved||0),0);
+
+    document.getElementById('group-stats').innerHTML = `
+      <div style="display:flex; flex-direction:column;"><b style="font-family:'Space Grotesk',sans-serif; font-size:36px; color:var(--gold);">${members.length}</b><span style="font-size:12px; color:var(--dim); text-transform:uppercase;">members</span></div>
+      <div style="display:flex; flex-direction:column;"><b style="font-family:'Space Grotesk',sans-serif; font-size:36px; color:var(--gold);">${avg}</b><span style="font-size:12px; color:var(--dim); text-transform:uppercase;">live average rating</span></div>
+      <div style="display:flex; flex-direction:column;"><b style="font-family:'Space Grotesk',sans-serif; font-size:36px; color:var(--gold);">${solved}</b><span style="font-size:12px; color:var(--dim); text-transform:uppercase;">total archive clears</span></div>
+    `;
+
+    // Calculate all unique problem categories in the system
+    const allTopics = [...new Set(data.problems.map(p => p.category || 'General'))];
+
+    document.getElementById('roster').innerHTML = members.map(s => {
+      const tier = tierFor(s.score);
+      
+      // Calculate Topic Mastery
+      const masteryHtml = allTopics.map(topic => {
+        const topicProbs = data.problems.filter(p => (p.category || 'General') === topic);
+        if (topicProbs.length === 0) return '';
+        const solvedCount = (s.solvedList || []).filter(pid => {
+          const p = data.problems.find(prob => prob.id === pid);
+          return p && (p.category || 'General') === topic;
+        }).length;
+        
+        if (solvedCount === 0) return ''; // Only show topics they have started
+        
+        const pct = Math.round((solvedCount / topicProbs.length) * 100);
+        const color = pct === 100 ? 'var(--gold)' : (pct >= 50 ? '#4ADE80' : 'var(--dim)');
+        const glow = pct === 100 ? 'box-shadow: 0 0 8px rgba(250,204,21,0.3); border-color:rgba(250,204,21,0.5);' : '';
+        
+        return `<span style="font-size:11px; font-family:'JetBrains Mono',monospace; border:1px solid var(--line); padding:4px 8px; border-radius:12px; background:rgba(0,0,0,0.3); ${glow}"><b style="color:${color};">${topic}:</b> ${pct}%</span>`;
+      }).join('') || `<span style="color:var(--dim); font-size:12px;">No topics mastered yet.</span>`;
+
+      return `
+      <div class="student-card">
+        <div class="student-top">
+          ${avatarHtml(s.name, s.photo, s.score, 'student-avatar')}
+          <div>
+            <div class="student-name">${s.name}</div>
+            <div class="student-handle">@${s.handle || 'unset'}</div>
+            <span class="tier-pill" style="--tier-color:${tier.color}">${tier.name}</span>
+          </div>
+        </div>
+
+        <div style="padding:0 24px 14px; display:flex; flex-wrap:wrap; gap:6px;">
+          ${renderAchievementBadges(s.achievements)}
+        </div>
+
+        <div class="student-stats">
+          <div><b style="color:${tier.color}">${s.score}</b><span>live rating</span></div>
+          <div><b>${s.solved ?? 0}</b><span>clears</span></div>
+        </div>
+        
+        <!-- Topic Mastery Section -->
+        <div style="padding: 16px 24px; border-top: 1px solid var(--line); background: rgba(0,0,0,0.2);">
+          <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--dim); letter-spacing:0.05em; display:block; margin-bottom:10px;">Topic Mastery</span>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            ${masteryHtml}
+          </div>
+        </div>
+
+        <div style="padding: 16px 24px; border-top: 1px solid var(--line); background: rgba(0,0,0,0.4);">
+          <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--dim); letter-spacing:0.05em;">Rating Score Progress</span>
+          <canvas id="chart-${s.id}" height="45" style="margin-top:8px;"></canvas>
+        </div>
+      </div>`;
+    }).join('') || '<div class="empty">No students in this group yet.</div>';
+
+    const gp = data.problems.filter(p => p.groupId === group.id);
+    document.getElementById('group-problems').innerHTML = gp.length ? `
+      <table class="board">
+        <thead><tr><th>Problem</th><th>Topic</th><th>Difficulty</th><th></th></tr></thead>
+        <tbody>
+          ${gp.map(p => `
+            <tr>
+              <td><a href="javascript:void(0)" onclick="checkProblemCode('${p.link}', '${probCode}')" style="font-weight:600; font-size:16px;">${p.title}</a></td>
+              <td class="mono" style="color:var(--dim);">${p.category}</td>
+              <td><span class="diff diff-${p.difficulty}">${p.difficulty}</span></td>
+              <td style="text-align:right;"><a href="javascript:void(0)" onclick="checkProblemCode('${p.link}', '${probCode}')" class="btn btn-ghost btn-sm">Open ↗</a></td>
+            </tr>`).join('')}
+        </tbody>
+      </table>` : '<div class="empty">No problems assigned to this group yet.</div>';
+
+    members.forEach(s => {
+      const history = s.scoreHistory || [{ date: 'Start', score: s.score }];
+      const ctx = document.getElementById('chart-' + s.id);
+      if(!ctx) return;
+      
+      new Chart(ctx.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: history.map(h => h.date),
+          datasets: [{
+            data: history.map(h => h.score),
+            borderColor: tierFor(s.score).color,
+            backgroundColor: tierFor(s.score).color + '22',
+            borderWidth: 3, tension: 0.3, pointRadius: 3, fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: { x: { display: false }, y: { display: false } }
+        }
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>

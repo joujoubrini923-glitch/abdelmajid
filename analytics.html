@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analytics & Progress — abdelmajid CP</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="animate-fade-up">
+<nav class="site-nav" id="site-nav"></nav>
+
+<header class="page-header">
+  <div class="wrap">
+    <span class="breadcrumb"><a href="index.html">home</a> / analytics</span>
+    <h1 class="text-gradient">Academy Analytics</h1>
+    <p style="max-width:60ch; font-size:16px;">Visual insights into live group rating strengths, individual score improvement trajectories, and problem archive statistics.</p>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    
+    <div class="grid grid-2" style="margin-bottom: 40px;">
+      <!-- Chart 1: Group Live Average Ratings -->
+      <div class="card">
+        <div style="margin-bottom:28px;">
+          <h3 style="margin:0; font-size:22px;">Live Group Strength</h3>
+          <span style="font-size:14px; color:var(--dim);">Average current rating of students per group</span>
+        </div>
+        <canvas id="groupAvgChart" height="180"></canvas>
+      </div>
+
+      <!-- Chart 2: Category Breakdown -->
+      <div class="card">
+        <div style="margin-bottom:28px;">
+          <h3 style="margin:0; font-size:22px;">Problem Archive Topics</h3>
+          <span style="font-size:14px; color:var(--dim);">Distribution of problems by category</span>
+        </div>
+        <div style="max-height: 240px; display:flex; justify-content:center;">
+          <canvas id="categoryChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Student Score Improvement Deep Dive -->
+    <div class="card" style="margin-bottom: 40px; padding: 40px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:28px;">
+        <div>
+          <h3 style="margin:0; font-size:24px;" class="text-gradient-gold">Student Score Improvement Trajectory</h3>
+          <span style="font-size:14px; color:var(--dim);">Inspect a student's rating score progression over time</span>
+        </div>
+        <select id="student-score-select" style="max-width:280px;">
+          <option value="">-- Select Student --</option>
+        </select>
+      </div>
+
+      <div id="student-score-body" style="display:none;">
+        <div style="display:flex; gap:32px; flex-wrap:wrap; margin-bottom:24px; padding-bottom:20px; border-bottom:1px solid var(--line);" id="student-score-stats"></div>
+        <canvas id="studentScoreChart" height="100"></canvas>
+      </div>
+
+      <div id="student-score-placeholder" class="empty">
+        Select a student from the dropdown above to view their rating score improvement history.
+      </div>
+    </div>
+
+    <!-- Leaderboard Bar Chart -->
+    <div class="card" style="padding: 32px;">
+      <h3 style="margin:0 0 8px 0; font-size:24px;">Problems Solved Leaderboard</h3>
+      <span style="font-size:14px; color:var(--dim); display:block; margin-bottom:28px;">Ranking students by total solved archive problems</span>
+      <canvas id="solvedBarChart" height="100"></canvas>
+    </div>
+
+  </div>
+</section>
+
+<footer id="site-footer"></footer>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function() {
+  renderNav('analytics.html');
+  renderFooter();
+  const { data } = await loadAppData();
+
+  Chart.defaults.color = '#94A3B8';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.05)';
+  Chart.defaults.font.family = 'Inter, sans-serif';
+
+  // 1. Group Avg Bar Chart
+  const groupNames = data.groups.map(g => g.name);
+  const groupAverages = data.groups.map(g => {
+    const members = data.students.filter(s => s.groupId === g.id);
+    return members.length ? Math.round(members.reduce((a,s)=>a+s.score, 0) / members.length) : 0;
+  });
+  new Chart(document.getElementById('groupAvgChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: groupNames,
+      datasets: [{
+        data: groupAverages,
+        backgroundColor: ['#FACC15', '#3B82F6', '#4ADE80', '#A855F7', '#EF4444'],
+        borderRadius: 8
+      }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } } }
+  });
+
+  // 2. Topic Doughnut Chart
+  const categoriesList = [...new Set(data.problems.map(p => p.category || 'General'))];
+  const catCounts = categoriesList.map(cat => data.problems.filter(p => (p.category||'General') === cat).length);
+  
+  new Chart(document.getElementById('categoryChart').getContext('2d'), {
+    type: 'doughnut',
+    data: {
+      labels: categoriesList,
+      datasets: [{
+        data: catCounts,
+        backgroundColor: ['#FACC15', '#4ADE80', '#A855F7', '#3B82F6', '#F97316', '#EF4444'],
+        borderWidth: 0
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+  });
+
+  // 3. Student Score Improvement Inspector
+  const studentSelect = document.getElementById('student-score-select');
+  data.students.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.id; opt.textContent = `${s.name} (${groupName(data, s.groupId)})`;
+    studentSelect.appendChild(opt);
+  });
+
+  let scoreChartInstance = null;
+  studentSelect.addEventListener('change', (e) => {
+    const studentId = e.target.value;
+    const body = document.getElementById('student-score-body');
+    const placeholder = document.getElementById('student-score-placeholder');
+
+    if (!studentId) {
+      body.style.display = 'none'; placeholder.style.display = 'block'; return;
+    }
+
+    body.style.display = 'block'; placeholder.style.display = 'none';
+    const s = studentById(data, studentId);
+    const tier = tierFor(s.score);
+    const history = s.scoreHistory || [{ date: 'Start', score: s.score }];
+
+    document.getElementById('student-score-stats').innerHTML = `
+      <div><b style="font-size:28px; color:var(--gold); display:block;">${s.score}</b><span style="font-size:12px; color:var(--dim); text-transform:uppercase;">Current Score</span></div>
+      <div><b style="font-size:28px; color:${tier.color}; display:block;">${tier.name}</b><span style="font-size:12px; color:var(--dim); text-transform:uppercase;">Rank Tier</span></div>
+      <div><b style="font-size:28px; color:var(--text); display:block;">${s.solved || 0} / ${data.problems.length}</b><span style="font-size:12px; color:var(--dim); text-transform:uppercase;">Archive Clears</span></div>
+    `;
+
+    if (scoreChartInstance) scoreChartInstance.destroy();
+    scoreChartInstance = new Chart(document.getElementById('studentScoreChart').getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: history.map(h => h.date),
+        datasets: [{
+          label: s.name + ' Score Progression',
+          data: history.map(h => h.score),
+          borderColor: tier.color,
+          backgroundColor: tier.color + '22',
+          fill: true, tension: 0.3, pointRadius: 6, pointHoverRadius: 8
+        }]
+      },
+      options: { responsive: true, scales: { y: { beginAtZero: false } } }
+    });
+  });
+
+  // 4. Solved Bar Chart
+  const sortedStudentsBySolved = [...data.students].sort((a,b) => (b.solved||0) - (a.solved||0));
+  new Chart(document.getElementById('solvedBarChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: sortedStudentsBySolved.map(s => s.name),
+      datasets: [{
+        label: 'Problems Solved',
+        data: sortedStudentsBySolved.map(s => s.solved || 0),
+        backgroundColor: 'rgba(74, 222, 128, 0.8)',
+        hoverBackgroundColor: '#4ADE80',
+        borderRadius: 6
+      }]
+    },
+    options: { responsive: true, scales: { y: { beginAtZero: true } }, plugins: { legend: { display: false } } }
+  });
+})();
+</script>
+</body>
+</html>

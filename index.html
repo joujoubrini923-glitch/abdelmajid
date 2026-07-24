@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>abdelmajid CP — Competitive Programming Coaching</title>
+<meta name="description" content="A competitive programming academy: student rankings, hall of fame, and curated problem sets, coached to podium finishes.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="animate-fade-up">
+
+<nav class="site-nav" id="site-nav"></nav>
+
+<header class="hero" style="padding:96px 0 80px; border-bottom:1px solid var(--line);">
+  <div class="wrap" style="display:grid; grid-template-columns:1.1fr .9fr; gap:64px; align-items:center;">
+    <div>
+      <span style="font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--gold); letter-spacing:.08em; text-transform:uppercase; margin-bottom:16px; display:block; font-weight:700;">// Elite CP Academy</span>
+      <h1 class="text-gradient" style="font-size:clamp(38px, 5vw, 60px);">Train like it's<br>the last thirty minutes<br>of a contest.</h1>
+      <p style="font-size:18px; max-width:48ch; color:#BAC4D6; margin-bottom:32px;">Small groups, live ratings, secured problem archives, and score progress trajectories engineered to forge Grandmasters.</p>
+      <div style="display:flex; gap:16px; flex-wrap:wrap;">
+        <a href="groups.html" class="btn btn-primary">Browse Groups →</a>
+        <a href="leaderboard.html" class="btn btn-ghost">See Global Leaderboard</a>
+      </div>
+      <div style="display:flex; gap:48px; flex-wrap:wrap; margin-top:40px;" id="stat-row"></div>
+    </div>
+
+    <div class="card" style="padding:0; overflow:hidden;">
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:18px 24px; border-bottom:1px solid var(--line); background:rgba(0,0,0,0.3);">
+        <span style="font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--dim); font-weight:700;"><span style="width:8px; height:8px; border-radius:50%; background:#4ADE80; display:inline-block; margin-right:8px; box-shadow:0 0 10px #4ADE80;"></span>LIVE TOP RATINGS</span>
+      </div>
+      <div id="ticker-body"></div>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="section-head">
+      <span style="font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--gold); text-transform:uppercase; font-weight:700;">// Head Coach</span>
+      <h2 id="coach-name" class="text-gradient-gold" style="font-size:42px;">Coach</h2>
+    </div>
+    
+    <div class="card" style="padding: 40px; display: flex; gap: 40px; align-items: center; flex-wrap: wrap;">
+      <div id="coach-avatar-container"></div>
+      <div style="flex: 1; min-width: 280px;">
+        <p class="mono" style="font-size:16px; font-weight:700; color:var(--gold); margin-bottom:8px;" id="coach-title"></p>
+        <p id="coach-bio" style="font-size:16px; color:var(--text); opacity:0.9; margin-bottom:24px; line-height:1.7;"></p>
+        
+        <div>
+          <span style="font-size:12px; font-weight:700; text-transform:uppercase; color:var(--dim); letter-spacing:0.05em; display:block; margin-bottom:10px;">Coach Achievements & Honors:</span>
+          <div id="coach-achievements" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer id="site-footer"></footer>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function() {
+  renderNav('index.html');
+  renderFooter();
+  const { data } = await loadAppData();
+
+  document.getElementById('coach-name').textContent = data.coach.name;
+  document.getElementById('coach-title').textContent = data.coach.title;
+  document.getElementById('coach-bio').textContent = data.coach.bio;
+  
+  document.getElementById('coach-avatar-container').innerHTML = data.coach.photo
+    ? `<img src="${data.coach.photo}" alt="${data.coach.name}" class="coach-avatar-large">`
+    : `<div class="coach-avatar-large">${initials(data.coach.name)}</div>`;
+
+  document.getElementById('coach-achievements').innerHTML = renderAchievementBadges(data.coach.achievements) 
+    || '<span style="color:var(--dim); font-size:13px;">No coach achievements selected.</span>';
+
+  const s = data.coach.stats || {};
+  document.getElementById('stat-row').innerHTML = `
+    <div style="display:flex; flex-direction:column;"><b style="font-family:'Space Grotesk',sans-serif; font-size:36px; color:var(--gold);">${data.students.length}</b><span style="font-size:12px; color:var(--dim); text-transform:uppercase;">active members</span></div>
+    <div style="display:flex; flex-direction:column;"><b style="font-family:'Space Grotesk',sans-serif; font-size:36px; color:var(--gold);">${s.years ?? '—'}</b><span style="font-size:12px; color:var(--dim); text-transform:uppercase;">years coaching</span></div>
+    <div style="display:flex; flex-direction:column;"><b style="font-family:'Space Grotesk',sans-serif; font-size:36px; color:var(--gold);">${data.contests.length}</b><span style="font-size:12px; color:var(--dim); text-transform:uppercase;">contests hosted</span></div>
+  `;
+
+  const topStudents = [...data.students].sort((a,b) => b.score - a.score).slice(0,5);
+  document.getElementById('ticker-body').innerHTML = topStudents.map((st, i) => `
+    <div style="display:flex; align-items:center; gap:16px; padding:16px 24px; border-bottom:1px solid var(--line);">
+      <span class="mono" style="color:var(--dim); width:24px; font-weight:700;">${String(i+1).padStart(2,'0')}</span>
+      ${avatarHtml(st.name, st.photo, st.score, 'avatar')}
+      <span style="flex:1; font-weight:600; font-size:16px;">${st.name}</span>
+      <span class="mono" style="color:${tierFor(st.score).color}; font-weight:700; font-size:16px;">${st.score}</span>
+    </div>
+  `).join('') || '<div style="padding:24px; color:var(--dim);">No members tracked yet.</div>';
+
+})();
+</script>
+</body>
+</html>

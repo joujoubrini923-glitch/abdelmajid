@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Archive — abdelmajid CP</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="animate-fade-up">
+<nav class="site-nav" id="site-nav"></nav>
+
+<header class="page-header">
+  <div class="wrap">
+    <span class="breadcrumb"><a href="index.html">home</a> / archive</span>
+    <h1 class="text-gradient">Problem Archive</h1>
+    <p style="max-width:60ch; font-size:16px;">Every problem assigned so far. Select your name to view your completed problems and track your topic mastery.</p>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    
+    <div class="card" style="margin-bottom:40px; padding:24px 28px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px;">
+      <div style="display:flex; align-items:center; gap:16px;">
+        <span style="font-weight:600; font-size:15px; text-transform:uppercase; color:var(--dim); letter-spacing:0.05em;">Track Progress As:</span>
+        <select id="user-student-select" style="max-width:280px; padding:12px 16px;">
+          <option value="none">-- Public View (All) --</option>
+        </select>
+      </div>
+      <div id="student-progress-badge" style="font-family:'JetBrains Mono',monospace; font-size:15px; color:var(--dim);"></div>
+    </div>
+
+    <div class="filter-bar" id="diff-filter">
+      <button class="chip active" data-diff="all">All difficulties</button>
+      <button class="chip" data-diff="Easy">Easy</button>
+      <button class="chip" data-diff="Medium">Medium</button>
+      <button class="chip" data-diff="Hard">Hard</button>
+    </div>
+    <div class="filter-bar" id="group-filter"></div>
+    
+    <div class="problem-grid" id="problems-grid">
+      <!-- Filled dynamically -->
+    </div>
+  </div>
+</section>
+
+<footer id="site-footer"></footer>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function() {
+  renderNav('problems.html');
+  renderFooter();
+  const { data } = await loadAppData();
+
+  let diffFilter = 'all';
+  let groupFilter = 'all';
+  let activeStudentId = 'none';
+  const probCode = data.settings?.problemCode || '';
+
+  const studentSelect = document.getElementById('user-student-select');
+  data.students.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = s.name;
+    studentSelect.appendChild(opt);
+  });
+
+  studentSelect.addEventListener('change', (e) => {
+    activeStudentId = e.target.value;
+    updateProgressBadge();
+    renderGrid();
+  });
+
+  function updateProgressBadge() {
+    const badge = document.getElementById('student-progress-badge');
+    if (activeStudentId === 'none') { badge.innerHTML = ''; return; }
+    const student = studentById(data, activeStudentId);
+    const count = student.solvedList ? student.solvedList.length : (student.solved || 0);
+    const pct = data.problems.length ? Math.round((count / data.problems.length) * 100) : 0;
+    badge.innerHTML = `Completed: <b style="color:var(--gold); font-size:18px;">${count}/${data.problems.length}</b> &nbsp;(${pct}%)`;
+  }
+
+  function renderGroupChips() {
+    const chips = [{id:'all', name:'All groups'}, ...data.groups];
+    document.getElementById('group-filter').innerHTML = chips.map(g =>
+      `<button class="chip ${groupFilter===g.id ? 'active':''}" data-group="${g.id}">${g.name}</button>`
+    ).join('');
+    document.querySelectorAll('[data-group]').forEach(btn => {
+      btn.addEventListener('click', () => { groupFilter = btn.dataset.group; renderGroupChips(); renderGrid(); });
+    });
+  }
+
+  function renderGrid() {
+    const list = data.problems.filter(p =>
+      (diffFilter === 'all' || p.difficulty === diffFilter) &&
+      (groupFilter === 'all' || p.groupId === groupFilter)
+    );
+
+    const activeStudent = activeStudentId !== 'none' ? studentById(data, activeStudentId) : null;
+
+    document.getElementById('problems-grid').innerHTML = list.map(p => {
+      const isSolved = activeStudent && activeStudent.solvedList && activeStudent.solvedList.includes(p.id);
+      const cardClass = isSolved ? 'prob-card solved' : 'prob-card';
+
+      return `
+      <div class="${cardClass}">
+        <div>
+          <div class="prob-top">
+            <span class="diff diff-${p.difficulty}">${p.difficulty}</span>
+            <span class="prob-topic">${p.category}</span>
+          </div>
+          <h3 class="prob-title">${p.title}</h3>
+          <div class="prob-group">Assigned to: <b style="color:var(--text);">${groupName(data, p.groupId)}</b></div>
+        </div>
+        <div class="prob-action">
+          <span style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:${isSolved ? '#4ADE80' : 'var(--dim)'};">${isSolved ? '✓ COMPLETED' : 'PENDING'}</span>
+          <button onclick="checkProblemCode('${p.link}', '${probCode}')" class="btn btn-primary btn-sm">Solve ↗</button>
+        </div>
+      </div>
+    `}).join('') || `<div class="empty" style="grid-column:1/-1;">No problems match these filters.</div>`;
+  }
+
+  document.querySelectorAll('[data-diff]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      diffFilter = btn.dataset.diff;
+      document.querySelectorAll('[data-diff]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderGrid();
+    });
+  });
+
+  renderGroupChips();
+  renderGrid();
+})();
+</script>
+</body>
+</html>

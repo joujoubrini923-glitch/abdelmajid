@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hall of Fame — abdelmajid CP</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="animate-fade-up">
+<nav class="site-nav" id="site-nav"></nav>
+
+<header class="page-header">
+  <div class="wrap">
+    <span class="breadcrumb"><a href="index.html">home</a> / hall of fame</span>
+    <h1 class="text-gradient">Hall of Fame</h1>
+    <p style="max-width:60ch; font-size:16px;">The absolute best from every contest we've run. Honoring the top five finishers, most recent first.</p>
+  </div>
+</header>
+
+<section id="contests-container">
+  <div class="wrap" id="contests-wrap"></div>
+</section>
+
+<footer id="site-footer"></footer>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function() {
+  renderNav('hall-of-fame.html');
+  renderFooter();
+  const { data } = await loadAppData();
+
+  const sorted = [...data.contests].sort((a,b) => new Date(b.date) - new Date(a.date));
+
+  document.getElementById('contests-wrap').innerHTML = sorted.length ? sorted.map(c => {
+    const top5 = [...c.leaderboard].sort((a,b) => a.rank - b.rank).slice(0, 5);
+
+    // Helper to generate a podium card
+    const makeCard = (entry, label) => {
+      if (!entry) return '';
+      const st = studentById(data, entry.studentId);
+      if (!st) return '';
+      return `
+        <div class="podium-card rank-${entry.rank}">
+          <div class="podium-medal">${label} Rank ${entry.rank}</div>
+          <div style="display:flex; justify-content:center;">${avatarHtml(st.name, st.photo, st.score, 'student-avatar')}</div>
+          <div style="font-weight:700; font-size:18px; margin-top:20px; margin-bottom:4px;">${st.name}</div>
+          <div class="mono" style="font-size:13px; color:var(--dim);">@${st.handle||'unset'}</div>
+        </div>`;
+    };
+
+    const rank1 = top5.find(e => e.rank === 1);
+    const rank2 = top5.find(e => e.rank === 2);
+    const rank3 = top5.find(e => e.rank === 3);
+    const rank4 = top5.find(e => e.rank === 4);
+    const rank5 = top5.find(e => e.rank === 5);
+
+    return `
+      <div style="margin-bottom:100px; text-align:center;">
+        <h3 style="font-size:32px; margin-bottom:8px;" class="text-gradient">${c.name}</h3>
+        <span class="mono" style="font-size:14px; color:var(--gold); display:block; margin-bottom:48px;">${c.date}</span>
+        
+        <div class="podium-wrap">
+          <div class="podium-top">
+            ${makeCard(rank2, '🥈')}
+            ${makeCard(rank1, '🥇')}
+            ${makeCard(rank3, '🥉')}
+          </div>
+          <div class="podium-bottom">
+            ${makeCard(rank4, '🎖️')}
+            ${makeCard(rank5, '🎖️')}
+          </div>
+        </div>
+      </div>`;
+  }).join('') : '<div class="empty">No contests logged yet — add one from Admin.</div>';
+})();
+</script>
+</body>
+</html>
